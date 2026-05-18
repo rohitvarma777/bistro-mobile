@@ -3,19 +3,56 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '@/lib/apiClient';
 
+// ---- Types ----
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+}
+
 interface AuthState {
-  user: any;
+  user: User | null;
   accessToken: string | null;
   refreshToken: string | null;
   isLoading: boolean;
   error: string | null;
-  login: (email: string, pass: string) => Promise<void>;
-  register: (name: string, email: string, pass: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   refreshTokens: () => Promise<void>;
+  clearError: () => void;
 }
 
-// Auth Store
+export interface MenuItem {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  image?: string;
+  categoryId: string;
+}
+
+export interface CartItem {
+  id: string;
+  menuItemId: string;
+  quantity: number;
+  priceAtAddTime: number;
+  menuItem: MenuItem;
+}
+
+interface CartState {
+  items: CartItem[];
+  total: number;
+  addItem: (menuItemId: string, quantity: number) => Promise<void>;
+  removeItem: (menuItemId: string) => Promise<void>;
+  updateQuantity: (menuItemId: string, quantity: number) => Promise<void>;
+  clearCart: () => Promise<void>;
+  syncCart: () => Promise<void>;
+}
+
+// ---- Auth Store ----
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -25,7 +62,9 @@ export const useAuthStore = create<AuthState>()(
       isLoading: false,
       error: null,
 
-      login: async (email: string, password: string) => {
+      clearError: () => set({ error: null }),
+
+      login: async (email, password) => {
         set({ isLoading: true, error: null });
         try {
           const response = await api.post('/auth/login', { email, password });
@@ -35,14 +74,15 @@ export const useAuthStore = create<AuthState>()(
             refreshToken: response.data.refreshToken,
           });
         } catch (error: any) {
-          set({ error: error.message });
+          const msg = error.response?.data?.error || error.message || 'Login failed';
+          set({ error: msg });
           throw error;
         } finally {
           set({ isLoading: false });
         }
       },
 
-      register: async (name: string, email: string, password: string) => {
+      register: async (name, email, password) => {
         set({ isLoading: true, error: null });
         try {
           const response = await api.post('/auth/register', { name, email, password });
@@ -52,23 +92,18 @@ export const useAuthStore = create<AuthState>()(
             refreshToken: response.data.refreshToken,
           });
         } catch (error: any) {
-          set({ error: error.message });
+          const msg = error.response?.data?.error || error.message || 'Registration failed';
+          set({ error: msg });
           throw error;
         } finally {
           set({ isLoading: false });
         }
       },
 
-      logout: () => {
-        set({
-          user: null,
-          accessToken: null,
-          refreshToken: null,
-        });
-      },
+      logout: () => set({ user: null, accessToken: null, refreshToken: null }),
 
       refreshTokens: async () => {
-        const { refreshToken } = get();
+        const { refreshToken, user } = get();
         if (!refreshToken) throw new Error('No refresh token');
 
         try {
@@ -76,6 +111,7 @@ export const useAuthStore = create<AuthState>()(
           set({
             accessToken: response.data.accessToken,
             refreshToken: response.data.refreshToken,
+            user: response.data.user ?? user,
           });
         } catch (error) {
           set({ user: null, accessToken: null, refreshToken: null });
@@ -95,39 +131,73 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
-// Cart Store
-export const useCartStore = create<any>((set, get) => ({
+// ---- Cart Store ----
+
+function computeTotal(items: CartItem[]): number {
+  return items.reduce((sum, i) => sum + i.quantity * i.priceAtAddTime, 0);
+}
+
+export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   total: 0,
 
-  addItem: async (menuItemId: string, quantity: number) => {
-    const { items } = get();
-    // Optimistic update
-    const newItems = [
-      ...items,
-      { menuItemId, quantity, priceAtAddTime: 0, menuItem: { id: menuItemId } },
-    ];
-    set({ items: newItems });
+  addItem: async (menuItemId, quantity) => {
+    const snapshot = get().items;
+    // Optimistic: bump quantity if exists, else add placeholder
+    const existing = snapshot.find(i => i.menuItemId === menuItemId);
+    const optimistic = existing
+      ? snapshot.map(i => i.menuItemId === menuItemId ? { ...i, quantity: i.quantity + quantity } : i)
+      : [...snapshot, { id: 'tmp', menuItemId, quantity, priceAtAddTime: 0, menuItem: { id: menuItemId } as MenuItem }];
+    set({ items: optimistic, total: computeTotal(optimistic) });
 
     try {
       await api.post('/cart/items', { menuItemId, quantity });
       await get().syncCart();
     } catch (error) {
-      set({ items });
+      set({ items: snapshot, total: computeTotal(snapshot) });
       throw error;
     }
   },
 
-  removeItem: async (menuItemId: string) => {
-    const { items } = get();
-    const updated = items.filter((i: any) => i.menuItemId !== menuItemId);
-    set({ items: updated });
+  removeItem: async (menuItemId) => {
+    const snapshot = get().items;
+    const optimistic = snapshot.filter(i => i.menuItemId !== menuItemId);
+    set({ items: optimistic, total: computeTotal(optimistic) });
 
     try {
       await api.delete(`/cart/items/${menuItemId}`);
       await get().syncCart();
     } catch (error) {
-      set({ items });
+      set({ items: snapshot, total: computeTotal(snapshot) });
+      throw error;
+    }
+  },
+
+  updateQuantity: async (menuItemId, quantity) => {
+    if (quantity < 1) return get().removeItem(menuItemId);
+
+    const snapshot = get().items;
+    const optimistic = snapshot.map(i =>
+      i.menuItemId === menuItemId ? { ...i, quantity } : i
+    );
+    set({ items: optimistic, total: computeTotal(optimistic) });
+
+    try {
+      await api.put(`/cart/items/${menuItemId}`, { quantity });
+      await get().syncCart();
+    } catch (error) {
+      set({ items: snapshot, total: computeTotal(snapshot) });
+      throw error;
+    }
+  },
+
+  clearCart: async () => {
+    const snapshot = get().items;
+    set({ items: [], total: 0 });
+    try {
+      await api.delete('/cart');
+    } catch (error) {
+      set({ items: snapshot, total: computeTotal(snapshot) });
       throw error;
     }
   },
@@ -135,18 +205,10 @@ export const useCartStore = create<any>((set, get) => ({
   syncCart: async () => {
     try {
       const response = await api.get('/cart');
-      let total = 0;
-      if (response.data && response.data.items) {
-        response.data.items.forEach((i: any) => {
-          total += i.quantity * i.priceAtAddTime;
-        });
-        set({
-          items: response.data.items,
-          total: total,
-        });
-      }
-    } catch (error) {
-      console.error('Cart sync failed:', error);
+      const items: CartItem[] = response.data?.items ?? [];
+      set({ items, total: computeTotal(items) });
+    } catch {
+      // Silently ignore — stale local state is better than crashing
     }
   },
 }));

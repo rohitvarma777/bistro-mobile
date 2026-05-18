@@ -1,0 +1,39 @@
+Node.js (v20.18.1) is outdated and unsupported. Please update to a newer Node.js LTS version (required: >=20.19.4)
+Go to: https://nodejs.org/en/download
+
+env: load .env
+env: export EXPO_PUBLIC_API_URL
+Starting Metro Bundler
+
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+Web node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+iOS node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+Android node_modules/expo-router/entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+Web node_modules/expo-router/entry.js ▓▓▓░░░░░░░░░░░░░ 22.9% (167/362)
+iOS node_modules/expo-router/entry.js ▓▓▓▓░░░░░░░░░░░░ 29.1% (261/484)
+Android node_modules/expo-router/entry.js ▓▓▓▓▓▓▓░░░░░░░░░ 48.3% (401/577)
+Web node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓░░░░░░ 67.5% (465/566)
+iOS node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓░░░░░ 69.5% (727/872)
+Android node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓░░░░░ 71.7% (716/854)
+Web node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░ 89.4% (709/750)
+iOS node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░ 89.0% (1105/1222)
+Android node_modules/expo-router/entry.js ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░ 90.4% (1140/1245)
+Web Bundling failed 11819ms node_modules/expo-router/entry.js (750 modules)
+
+Error: Unable to resolve module @/store from /Users/jithendra/workspace/AI/rohit-project/bistro-mobile/app/(auth)/login.tsx: @/store could not be found within the project or in these directories:
+  node_modules
+[0m [90m 2 |[39m [36mimport[39m { [33mTextInput[39m[33m,[39m [33mPressable[39m[33m,[39m [33mScrollView[39m[33m,[39m [33mText[39m[33m,[39m [33mView[39m } [36mfrom[39m [32m'react-native'[39m[33m;[39m
+ [90m 3 |[39m [36mimport[39m { useRouter } [36mfrom[39m [32m'expo-router'[39m[33m;[39m
+[31m[1m>[22m[39m[90m 4 |[39m [36mimport[39m { useAuthStore } [36mfrom[39m [32m'@/store'[39m[33m;[39m
+ [90m   |[39m                               [31m[1m^[22m[39m
+ [90m 5 |[39m
+ [90m 6 |[39m [36mexport[39m [36mdefault[39m [36mfunction[39m [33mLoginScreen[39m() {
+ [90m 7 |[39m   [36mconst[39m [email[33m,[39m setEmail] [33m=[39m useState([32m''[39m)[33m;[39m[0m
+
+Import stack:
+
+ app/(auth)/login.tsx
+ | import "@/store"
+
+ app (require.context)
+
